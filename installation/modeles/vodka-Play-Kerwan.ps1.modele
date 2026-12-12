@@ -1,0 +1,62 @@
+﻿param(
+    [Parameter(Mandatory=$true)][string]$Exe,
+    [ValidateSet('series-s','series-x')][string]$Console = 'series-s',
+    [ValidateSet('30','40','60')][string]$Fps = '40',
+    [ValidateSet('off','ultraperformance','performance','balanced','quality','dlaa')][string]$Dlss = 'quality',
+    [ValidateSet('0','2','3','4')][string]$FrameGenX = '2',
+    [ValidateSet('auto','dlss','fsr')][string]$FgType = 'dlss',
+    [ValidateSet('1280x720','1920x1080','2560x1440','3840x2160')][string]$Resolution = '1920x1080',
+    [ValidateSet('4096','5120','6144','7168')][string]$CardBudget = '6144',
+    [ValidateSet('full','1 level down','2 levels down')][string]$TextureDetail = 'full',
+    [ValidateSet('off','on','boost')][string]$Reflex = 'boost',
+    # Textures nettes plus loin (notes de LarpCity v1.3.0 pour les cartes de 8 Go : 2500 à 3500).
+    [ValidateSet('default','2500','3000','3500')][string]$StreamBudget = '3000',
+    # Netteté NVIDIA Image Scaling après DLSS (0 = aucune).
+    [ValidateSet('0','0.2','0.3','0.4','0.5')][string]$Sharpen = '0.3',
+    # Plein écran sans bordure (borderless) : pas de barre de titre ni de bords noirs ; windowed = fenêtre.
+    [ValidateSet('borderless','windowed')][string]$DisplayMode = 'borderless',
+    # Compteur de FPS en haut à gauche dès le lancement (mini = petit, medium = détaillé, off = aucun) ; F9 l'affiche ou le cache en jeu.
+    [ValidateSet('mini','medium','off')][string]$PerfOverlay = 'mini'
+)
+# VODKA (github.com/skuza-oss/vodka), lancé par le launcher KERWAN.
+# Sauvegardes, cache et mods restent dans ..\Vodka (data\, cache\, mods\).
+$here = Join-Path (Split-Path -Parent $PSScriptRoot) 'Vodka'
+$bin = $here
+Get-ChildItem env:LARP_* | ForEach-Object { Remove-Item "env:$($_.Name)" }
+$env:LARP_CACHE_DIR = Join-Path $here 'cache'
+$env:LARP_DATA_DIR = Join-Path $here 'data'
+$env:LARP_DLSS_PATH = Join-Path $bin 'dlss'
+$env:LARP_FSR_PATH = Join-Path $bin 'fsr'
+$env:LARP_STREAMLINE_DIR = Join-Path $bin 'streamline'
+$env:LARP_DS_TRIGGERS = '1'
+$env:LARP_PROMPTS = 'auto'
+$env:LARP_FRAME_RATE = $Fps
+if ($Dlss -ne 'off') {
+    $scale = @{ ultraperformance = 'ultra performance'; dlaa = 'native' }
+    $env:LARP_UPSCALER = 'dlss'
+    $env:LARP_UPSCALER_SCALE = if ($scale.ContainsKey($Dlss)) { $scale[$Dlss] } else { $Dlss }
+}
+$env:LARP_FRAME_GENERATION = 'off'
+if ($FrameGenX -ne '0' -and $Dlss -ne 'off') {
+    $env:LARP_FRAME_GENERATOR = if ($FgType -eq 'fsr') { 'fsr' } else { 'dlss' }
+    $env:LARP_FRAME_GENERATION = if ($FgType -eq 'fsr') { '2x' } else { $FrameGenX + 'x' }
+}
+$env:LARP_RESOLUTION = $Resolution
+$env:LARP_TEXTURE_DETAIL = $TextureDetail
+$env:LARP_REFLEX = $Reflex
+if ($Sharpen -ne '0') { $env:LARP_SHARPENING = $Sharpen }
+$env:LARP_DISPLAY_MODE = $DisplayMode
+if ($PerfOverlay -ne 'off') { $env:LARP_PERF_OVERLAY = $PerfOverlay }
+New-Item -ItemType Directory -Force $env:LARP_CACHE_DIR, $env:LARP_DATA_DIR | Out-Null
+Set-Location -LiteralPath $here
+Write-Host ('VODKA ' + (Get-Content -LiteralPath (Join-Path $here 'VERSION.txt') -TotalCount 1 -ErrorAction SilentlyContinue) + " | $Console, $Resolution, DLSS $Dlss, $Fps FPS, generation d'images $env:LARP_FRAME_GENERATION, textures $StreamBudget Mo, nettete $Sharpen, $DisplayMode")
+# Plein écran : VODKA laisse sa fenêtre à 1 pixel de moins que l'écran, et la barre des tâches reste par-dessus. Fix-PleinEcran.ps1 la remet à la bonne taille pendant la partie.
+$fix = Join-Path $here 'Fix-PleinEcran.ps1'
+if ($DisplayMode -eq 'borderless' -and (Test-Path -LiteralPath $fix)) {
+    Start-Process -FilePath powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $fix + '"'), '-Wait', '180' -WindowStyle Hidden
+}
+$runArgs = @('run', $Exe, '--execute', '--console', $Console, '--card-budget', $CardBudget)
+if ($StreamBudget -ne 'default') { $runArgs += @('--stream-budget', $StreamBudget) }
+$runArgs += @('--', '-skipToIIS')
+& (Join-Path $bin 'vodka.exe') @runArgs
+exit $LASTEXITCODE

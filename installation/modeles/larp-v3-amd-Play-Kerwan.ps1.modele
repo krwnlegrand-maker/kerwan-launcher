@@ -1,0 +1,36 @@
+﻿param(
+    [Parameter(Mandatory=$true)][string]$Exe,
+    [ValidateSet('series-s','series-x')][string]$Console = 'series-s',
+    [ValidateSet('30','40','60')][string]$Fps = '60',
+    # Notes de LarpCity v1.3.0 pour AMD : limite de mémoire vidéo par défaut, budget de textures 3000.
+    [ValidateSet('default','2500','3000','3500')][string]$StreamBudget = '3000'
+)
+# LARP V3 (AMD) : LarpCity v1.3.0, build Windows AMD officiel (github.com/larpcity/larp/releases), lancé par le launcher KERWAN.
+# Mêmes variables et arguments que bin\launch.ps1 du paquet officiel ; le jeu, le cache et les sauvegardes restent dans ..\Larp.
+$ErrorActionPreference = 'Stop'
+$here = Join-Path (Split-Path -Parent $PSScriptRoot) 'Larp'
+$bin = Join-Path $here 'bin'
+$larp = Join-Path $bin 'larp.exe'
+if (-not (Test-Path -LiteralPath $larp)) { throw ('Moteur LARP V3 introuvable : ' + $larp + '. Lance « Réparer l''installation » depuis le menu Démarrer > KERWAN Launcher.') }
+if (-not (Test-Path -LiteralPath $Exe)) { throw ('Jeu introuvable : ' + $Exe) }
+# Dossier du jeu mémorisé comme le ferait configure.cmd du paquet officiel.
+try { Set-Content -LiteralPath (Join-Path $here 'game-dir.txt') -Value (Split-Path -Parent $Exe) -Encoding ASCII } catch { }
+Get-ChildItem env:LARP_* | ForEach-Object { Remove-Item "env:$($_.Name)" }
+$env:LARP_CACHE_DIR = Join-Path $here 'cache'
+$env:LARP_DATA_DIR = Join-Path $here 'data'
+$env:LARP_FRAME_RATE = $Fps
+$env:LARP_DLSS_PATH = Join-Path $bin 'dlss'
+$env:LARP_FSR_PATH = Join-Path $bin 'fsr'
+$env:LARP_DS_TRIGGERS = '1'
+$env:LARP_PROMPTS = 'auto'
+$env:LARP_TRAINER = '1'
+New-Item -ItemType Directory -Force $env:LARP_CACHE_DIR, $env:LARP_DATA_DIR | Out-Null
+Set-Location -LiteralPath $here
+$build = Join-Path $here 'BUILD.txt'
+if (Test-Path -LiteralPath $build) { Write-Host (Get-Content -LiteralPath $build -TotalCount 1) }
+Write-Host ("Jeu : $Exe | $Console, $Fps FPS, budget de textures $StreamBudget")
+$runArgs = @('run', $Exe, '--execute', '--console', $Console)
+if ($StreamBudget -ne 'default') { $runArgs += @('--stream-budget', $StreamBudget) }
+$runArgs += @('--', '-skipToIIS')
+& $larp @runArgs
+exit $LASTEXITCODE

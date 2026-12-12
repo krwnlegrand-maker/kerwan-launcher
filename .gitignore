@@ -1,0 +1,4 @@
+# Fichiers générés par compiler.ps1 (ne pas mettre dans le dépôt)
+installateur/build/
+*.exe
+*.zip
