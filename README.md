@@ -2,6 +2,8 @@
 
 🇫🇷 Français · [🇬🇧 English](#english)
 
+[![Discord](https://img.shields.io/badge/Discord-Rejoindre%20le%20serveur-5865F2?logo=discord&logoColor=white)](https://discord.gg/uJStt9wX8)
+
 Launcher Windows gratuit et open source pour lancer les ports PC de GTA VI **en un clic**.
 Il installe le bon moteur selon ta carte graphique, configure tout, puis tu cliques sur **JOUER**.
 
@@ -46,6 +48,10 @@ Il installe le bon moteur selon ta carte graphique, configure tout, puis tu cliq
 | `installateur/` | Script Inno Setup de l'installateur |
 | `outils/` | Génération de l'image de fond par défaut (image originale) |
 
+## Aide et communauté
+
+Questions, bugs, mises à jour : rejoins le Discord 👉 **https://discord.gg/uJStt9wX8**
+
 ## Licence
 
 [MIT](LICENSE) © KERWAN
@@ -63,5 +69,7 @@ Free, open-source Windows launcher to run the GTA VI PC ports **in one click**.
 - Optional **local** AI assistant (Ollama, nothing sent online), closed automatically when the game starts.
 
 **No game files are included** — you need your own copy of the game. Unofficial community project, not affiliated with Rockstar Games or Take-Two Interactive. Vodka and LARP belong to their authors under their own licenses.
+
+Help, bug reports and updates on Discord: **https://discord.gg/uJStt9wX8**
 
 Build: install Inno Setup 6 and `ps2exe`, then run `compiler.ps1`. License: MIT.
