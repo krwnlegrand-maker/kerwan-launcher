@@ -512,7 +512,10 @@ function Switch-Version([string]$id) {
     Write-Log ('Version choisie : ' + [string]$v.Name)
     try { Log-ActiveProfile } catch { }
     try { Start-KwCapsScan $false } catch { Write-Log ('Capacités : ' + $_.Exception.Message) 'WARN' }
-    if (-not $p) {
+    if ((-not $p) -and ([string]$v.Id -notin @('vodka', 'larpv3'))) {
+        Show-Msg ("« {0} » n'a pas de dossier sur ce PC : la réparation automatique installe seulement Vodka (NVIDIA) et LARP V3 (AMD).`r`nInstalle ce projet depuis sa page GitHub, puis indique son dossier avec le bouton « Lancement »." -f [string]$v.Name) 'Information'
+    }
+    elseif (-not $p) {
         if (Ask-Msg ("{0} n'est pas encore installé sur ce PC.`r`n`r`nL'installer maintenant depuis sa source officielle ?`r`n(téléchargement, vérification, puis configuration automatique du démarrage)" -f [string]$v.Name)) { Start-KwRepair }
     }
 }

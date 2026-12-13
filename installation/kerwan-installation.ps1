@@ -391,6 +391,16 @@ function Set-DefaultVersion([string]$id) {
 
 function Install-Project($p) {
     Remove-BrokenEntry $p
+    # Déjà installé et utilisé ailleurs (ex. dossier du joueur avec ses sauvegardes et son cache) : on le garde, rien n'est réinstallé ni redirigé.
+    $pf0 = Join-Path $DataDir ('project-' + $p.Id + '.txt')
+    if (Test-Path -LiteralPath $pf0) {
+        $cur = ([string](Get-Content -LiteralPath $pf0 -TotalCount 1)).Trim().Trim('"')
+        $x0 = Get-Paths $p
+        if ($cur -and ($cur.TrimEnd('\') -ne $x0.Lanceur.TrimEnd('\')) -and (Test-Path -LiteralPath (Join-Path $cur 'Play-Kerwan.ps1')) -and (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $cur) ($p.Engine + '\' + $p.Exe)))) {
+            Log ("Déjà installé et utilisé par le launcher : $cur (gardé tel quel, sauvegardes et cache compris).") Green
+            return ("déjà installé dans " + (Split-Path -Parent $cur))
+        }
+    }
     $x = Get-Paths $p
     $exeP = Join-Path $x.Engine $p.Exe
     $bad = $false
