@@ -1,0 +1,76 @@
+﻿param([string]$Racine = (Split-Path -Parent $PSScriptRoot), [switch]$Oui)
+# Mise à jour de VODKA depuis ses versions publiées : https://github.com/skuza-oss/vodka/releases
+# Sauvegardes, cache, mods et réglages ne sont jamais touchés. Les anciens fichiers du moteur restent dans ..\anciennes-versions.
+$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
+function Fin([int]$c) { if (-not $Oui) { Write-Host ''; [void](Read-Host 'Appuie sur Entrée pour fermer') }; exit $c }
+function Sha([string]$f) { return (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash }
+function Lien { $l = Join-Path $Racine 'lanceur\target\release\larp.exe'; [void][IO.Directory]::CreateDirectory((Split-Path $l)); if (Test-Path -LiteralPath $l) { Remove-Item -LiteralPath $l -Force }; New-Item -ItemType HardLink -Path $l -Target (Join-Path $moteur 'vodka.exe') | Out-Null }
+$moteur = Join-Path $Racine 'Vodka'; $fv = Join-Path $moteur 'VERSION.txt'; $base = 'https://github.com/skuza-oss/vodka/releases/download/'
+$tmp = Join-Path $Racine ('maj-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); $fait = New-Object Collections.ArrayList; $old = ''; $change = $false
+try {
+    Write-Host '=== MISE À JOUR : VODKA ===' -ForegroundColor Magenta
+    if (Get-Process vodka, vodka-launcher -ErrorAction SilentlyContinue) { throw 'Vodka est ouvert : ferme le jeu, puis recommence.' }
+    $ici = 'inconnue'; if (Test-Path -LiteralPath $fv) { $ici = ([IO.File]::ReadAllText($fv)).Trim() }
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $h = @{ 'User-Agent' = 'updater'; Accept = 'application/vnd.github+json' }
+    $r = Invoke-RestMethod -UseBasicParsing -Headers $h -TimeoutSec 30 -Uri 'https://api.github.com/repos/skuza-oss/vodka/releases/latest'
+    $v = [string]$r.tag_name; if ($v -notmatch '^v\d+(\.\d+){1,3}$') { throw 'Version en ligne illisible.' }
+    Write-Host ('Version installée : ' + $ici + '   Version en ligne : ' + $v)
+    $vi = $null; if (($ici -match '^v?(\d+(\.\d+){1,3})$')) { $vi = [version]$Matches[1] }
+    if ($vi -and ($vi -ge [version]$v.Substring(1))) { Write-Host 'Vodka est déjà à jour.' -ForegroundColor Green; Fin 0 }
+    $z = @($r.assets | Where-Object { $_.name -eq 'vodka-win64.zip' })[0]; $s = @($r.assets | Where-Object { $_.name -eq 'SHA256SUMS.txt' })[0]
+    if (-not $z -or -not $s) { throw 'Le zip ou sa signature manque dans cette version.' }
+    foreach ($x in $z, $s) { if (-not ([string]$x.browser_download_url).StartsWith($base + $v + '/')) { throw 'Adresse de téléchargement inattendue.' } }
+    Write-Host ([string]$r.name)
+    if (-not $Oui) { if ((Read-Host ('Installer ' + $v + ' (' + [int]($z.size / 1MB) + ' Mo) ? (o/n)')) -notmatch '^[oOyY]') { Write-Host 'Annulé, rien n''a changé.'; Fin 0 } }
+    [void][IO.Directory]::CreateDirectory($tmp); $fz = Join-Path $tmp 'vodka.zip'; $fs = Join-Path $tmp 'sha.txt'
+    Write-Host '[1/3] Téléchargement...'
+    Invoke-WebRequest -UseBasicParsing -Headers @{ 'User-Agent' = 'updater' } -TimeoutSec 900 -Uri $z.browser_download_url -OutFile $fz
+    Invoke-WebRequest -UseBasicParsing -Headers @{ 'User-Agent' = 'updater' } -TimeoutSec 60 -Uri $s.browser_download_url -OutFile $fs
+    Write-Host '[2/3] Vérification...'
+    $att = ''; if ([IO.File]::ReadAllText($fs) -match '(?im)^([0-9a-f]{64})\s+\*?vodka-win64\.zip') { $att = $Matches[1] }
+    $got = Sha $fz; if (-not $att -or ($got -ne $att)) { throw 'Le zip ne correspond pas à la signature de son auteur : rien n''est installé.' }
+    if (([string]$z.digest -match '^sha256:(.+)$') -and ($got -ne $Matches[1])) { throw 'Le zip ne correspond pas à la signature de GitHub : rien n''est installé.' }
+    $st = Join-Path $tmp 'neuf'; Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $arc = [IO.Compression.ZipFile]::OpenRead($fz)
+    try { $rac = [IO.Path]::GetFullPath($st) + '\'; foreach ($e in $arc.Entries) { $d = [IO.Path]::GetFullPath((Join-Path $st $e.FullName)); if (-not $d.StartsWith($rac, [StringComparison]::OrdinalIgnoreCase)) { throw 'Le zip contient un chemin interdit.' }; if (-not $e.Name) { continue }; [void][IO.Directory]::CreateDirectory((Split-Path $d)); [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $d) } } finally { $arc.Dispose() }
+    if (-not (Test-Path -LiteralPath (Join-Path $st 'vodka.exe'))) { throw 'vodka.exe est absent du zip.' }
+    # ce qui appartient au joueur ou à KERWAN n'est jamais remplacé
+    $garde = 'data', 'cache', 'mods', 'ultrawide', 'bindings.ini', 'Fix-PleinEcran.ps1', 'VERSION.txt', 'D3D12', 'dlss', 'fsr', 'streamline'
+    $neufs = @(Get-ChildItem -LiteralPath $st -Force | Where-Object { $garde -notcontains $_.Name })
+    Write-Host '[3/3] Installation...'
+    $old = Join-Path $Racine ('anciennes-versions\' + $ici + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss')); [void][IO.Directory]::CreateDirectory($old); $change = $true
+    foreach ($n in $neufs) {
+        $c = Join-Path $moteur $n.Name; $o = Join-Path $old $n.Name; $x = @{ c = $c; o = $o; avait = $false }
+        if (Test-Path -LiteralPath $c) { Move-Item -LiteralPath $c -Destination $o; $x.avait = $true }; [void]$fait.Add($x)
+        Move-Item -LiteralPath $n.FullName -Destination $c
+    }
+    # composants NVIDIA, AMD et Microsoft : repris seulement si la nouvelle version en demande d'autres
+    $gr = Join-Path $moteur 'scripts\get-runtimes.ps1'; $need = @()
+    if (Test-Path -LiteralPath $gr) {
+        $dir = @{ D3D12 = 'D3D12'; DLSS = 'dlss'; FSR = 'fsr'; Streamline = 'streamline' }; $txt = [IO.File]::ReadAllText($gr)
+        foreach ($k in $dir.Keys) { if ($txt -match ('(?ms)^    ' + $k + ' = @\{(.*?)^    \}')) { foreach ($m in [regex]::Matches($Matches[1], "New-RuntimeFile '([^']+\.dll)' '([0-9A-Fa-f]{64})'")) { $f = Join-Path $moteur ($dir[$k] + '\' + $m.Groups[1].Value); if ((-not (Test-Path -LiteralPath $f)) -or ((Sha $f) -ne $m.Groups[2].Value)) { if ($need -notcontains $k) { $need += $k } } } } }
+        if ($need.Count) {
+            Write-Host ('Composants à mettre à jour : ' + ($need -join ', '))
+            $svd = Join-Path $old 'composants'; foreach ($k in $need) { $c = Join-Path $moteur $dir[$k]; if (Test-Path -LiteralPath $c) { [void][IO.Directory]::CreateDirectory($svd); Copy-Item -LiteralPath $c -Destination $svd -Recurse } }
+            & $gr -Destination $moteur -Components $need
+        }
+    }
+    Lien; (Get-Item -LiteralPath (Join-Path $moteur 'vodka.exe')).LastWriteTime = Get-Date
+    [IO.File]::WriteAllText($fv, $v)
+    Write-Host ('Vodka est à jour : ' + $v + '.') -ForegroundColor Green
+    Write-Host 'Tes sauvegardes et réglages n''ont pas bougé. Le prochain lancement peut refaire une partie des shaders.'
+    $code = 0
+} catch {
+    Write-Host ('ERREUR : ' + $_.Exception.Message) -ForegroundColor Red
+    if ($change) {
+        $ErrorActionPreference = 'Continue'
+        for ($i = $fait.Count - 1; $i -ge 0; $i--) { $x = $fait[$i]; if (Test-Path -LiteralPath $x.c) { $rj = Join-Path $old ('refuse-' + (Split-Path $x.c -Leaf)); Move-Item -LiteralPath $x.c -Destination $rj -Force }; if ($x.avait) { Move-Item -LiteralPath $x.o -Destination $x.c -Force } }
+        $svd = Join-Path $old 'composants'; if (Test-Path -LiteralPath $svd) { Copy-Item -Path (Join-Path $svd '*') -Destination $moteur -Recurse -Force }
+        try { Lien } catch { }
+        Write-Host 'L''ancienne version a été remise en place.'
+    } else { Write-Host 'Rien n''a été changé.' }
+    $code = 1
+} finally { if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue } }
+Fin $code

@@ -2684,6 +2684,15 @@ Fin 0
     $global:KwUpdExe = $env:KEXE
     $env:KNAME = [string]$global:CurVer.Name
     $env:KTYPE = (Get-RunMode)
+    # Vodka installé depuis une version publiée : son outil de mise à jour (zip officiel vérifié), jamais git/cargo dans le dossier lanceur.
+    if (([string]$global:CurVer.Id -eq 'vodka') -and (Test-Path -LiteralPath (Join-Path $global:Project '.larp-root')) -and -not (Test-Path -LiteralPath (Join-Path $global:Project 'Maj-Vodka.ps1'))) {
+        $mm = Join-Path $global:Root 'projets\modeles\vodka-Maj-Vodka.ps1.modele'
+        if (Test-Path -LiteralPath $mm) { try { Copy-Item -LiteralPath $mm -Destination (Join-Path $global:Project 'Maj-Vodka.ps1'); Write-Log 'Outil de mise à jour de Vodka ajouté au dossier lanceur.' } catch { } }
+    }
+    if ((Test-Path -LiteralPath (Join-Path $global:Project '.larp-root')) -and -not (([string]$global:CurVer.Id -eq 'vodka') -and (Test-Path -LiteralPath (Join-Path $global:Project 'Maj-Vodka.ps1')))) {
+        Show-Msg ("« {0} » est installé depuis une version publiée : il ne se met pas à jour par git ici.`r`nPour le réinstaller ou le réparer : menu Démarrer > « Réparer l'installation du jeu »." -f [string]$global:CurVer.Name) 'Information'
+        return
+    }
     if (([string]$global:CurVer.Id -eq 'vodka') -and (Test-Path -LiteralPath (Join-Path $global:Project 'Maj-Vodka.ps1') -PathType Leaf)) { $tmp = Join-Path $global:Project 'Maj-Vodka.ps1' }   # Vodka : zip publié, pas de compilation
     $wd = $global:Project
     if (-not (Test-Path -LiteralPath $wd)) { $wd = $global:Root }

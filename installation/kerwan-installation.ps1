@@ -313,6 +313,8 @@ function Install-Glue($p) {
     $src = Join-Path $Modeles $p.Modele
     if (-not (Test-Path -LiteralPath $src)) { throw "Modèle de lancement manquant : $src (réinstalle le launcher)." }
     Copy-Item -LiteralPath $src -Destination (Join-Path $x.Lanceur 'Play-Kerwan.ps1') -Force
+    $maj = Join-Path $Modeles ($p.Id + '-Maj-Vodka.ps1.modele')
+    if (Test-Path -LiteralPath $maj) { Copy-Item -LiteralPath $maj -Destination (Join-Path $x.Lanceur 'Maj-Vodka.ps1') -Force }
     Write-Text (Join-Path $x.Lanceur '.larp-root') $p.Root
     Set-EngineMarker $x.Lanceur (Join-Path $x.Engine $p.Exe)
 }
