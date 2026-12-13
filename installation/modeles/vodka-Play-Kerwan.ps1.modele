@@ -32,9 +32,9 @@ $env:LARP_DS_TRIGGERS = '1'
 $env:LARP_PROMPTS = 'auto'
 $env:LARP_FRAME_RATE = $Fps
 if ($Dlss -ne 'off') {
-    $scale = @{ ultraperformance = 'ultra performance'; dlaa = 'native' }
+    # VODKA attend une échelle de rendu (0.33 à 1.0), pas un nom de mode.
     $env:LARP_UPSCALER = 'dlss'
-    $env:LARP_UPSCALER_SCALE = if ($scale.ContainsKey($Dlss)) { $scale[$Dlss] } else { $Dlss }
+    $env:LARP_UPSCALER_SCALE = @{ ultraperformance = '0.3333'; performance = '0.5'; balanced = '0.58'; quality = '0.6667'; dlaa = '1.0' }[$Dlss]
 }
 $env:LARP_FRAME_GENERATION = 'off'
 if ($FrameGenX -ne '0' -and $Dlss -ne 'off') {
